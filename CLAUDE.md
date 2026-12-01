@@ -105,6 +105,7 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - One category per commit. If the staged change mixes categories (feature + tests + docs), split it into one commit per category, in this order: blueprint, whack, unbreak, brainwave, tune, polish, experiment, checkpoint, scribble.
 - Pick the prefix by what the change does, not by the file type alone: a test file is always `checkpoint`, a docs-only change is `scribble`, images/CSS/Swift or Compose UI work is `polish`.
 - `roadmap.md` is the build plan for the commit-classification tool (hooks, `setup.sh`, `whack` CLI). It is not built yet. Once `setup.sh` exists, every contributor must run it once per clone, and then must not bypass the hooks with `--no-verify`. Until then, follow the prefixes by hand. Never put the Gemini key in the repo; it lives in `~/.config/whackiest/env`.
+- **Pull requests:** create a PR when asked, but never merge it (no `gh pr merge`, no auto-merge). Somebody else on the team merges.
 
 ## README generator (wHACKiest brownie challenge, part 2)
 
