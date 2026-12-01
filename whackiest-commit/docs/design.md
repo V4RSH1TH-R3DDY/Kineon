@@ -102,3 +102,55 @@ Each file collects points per category. Highest score wins, but only if it is â‰
 - blueprint +4 when added and deleted lines are within 30% of each other and no new public symbols appear (a refactor shape)
 - whack +4 when a new file is created and nothing is deleted
 - unbreak +2 when the diff is under 10 lines and the file existed before
+
+---
+
+## Implementation notes: how the code reads this design
+
+Written while aligning `scoring.py` / `signals.py` with the excerpts above. Where the excerpts and
+`../../roadmap.md` disagree, the roadmap's explicit test rows win.
+
+**Rows listed in both tables fire once.** The unbreak branch (+3), unbreak small diff (+3), whack
+new file under a source directory (+5, using the union of both directory lists), whack additions
+3:1 (+3) and the migration rows each score once. `tests/test_scoring.py::test_rows_listed_twice_in_the_design_fire_once`
+guards this.
+
+**Rows of different kinds stack on purpose.** For example the keyword `cache` (+2, keyword table)
+and "caching added" (+4, tune rule set), or "new public symbols" (+3 each) and the keyword
+"new def/class/function" (+2). The design lists them separately; the +6 cap applies to keywords only.
+
+**Refinements (deliberate departures):**
+- *Small diff / under 10 lines (unbreak +3 / +2)* require at least one removed line and do not apply
+  to comment-only edits. Without this a one-line addition to `requirements.txt`, or a reworded
+  comment, scores 5 for unbreak and always ties with the real category.
+- *Refactor shape (blueprint +4 / tune +2)* needs at least 6 added and 6 removed lines
+  (`refactor_min_lines`); a one-line replacement is trivially "within 30%".
+- *Additions 3:1 (whack +3)* needs at least 5 added lines.
+- *Fix branches* also match `fix-` and `fix_`, not just `fix/`.
+- *Caching, DB, batching, async* score when the pattern appears more often in the added lines than
+  in the removed lines, so renaming an existing `cached` variable does not count as adding a cache.
+
+**Not used:** the commit message. "Commit text contains add/implement" cannot work in the
+`pre-commit` hook (the message does not exist yet) and would leak the label when replaying history
+(Phase 11). Only the branch name feeds the `feature/` hint (+2); `fix/` and `experiment/` as in Step 4.
+The extra branch hints that an earlier draft had (`docs/`, `perf/`, `refactor/` ...) were removed.
+
+**Cross-file facts** come from `ScoringContext.staged` (a test staged alongside a fix) and
+`repo_context.ImportIndex` (one targeted `git grep` at HEAD per module, never a full scan).
+
+**Extensions beyond the web-centric design** (marked `(extension)` in `signals.py`): Swift/Kotlin UI
+files and Android resources (polish), Gradle/XcodeGen/pbxproj/pre-commit/.gitignore (blueprint),
+dependency manifests without an ML library (blueprint +5), `model*.py`/`train*.py` (brainwave +5).
+
+**H8 (visual assets):** the design excerpt says "in assets/, static/, public/, ui/"; the roadmap
+tests `logo.svg` and `font.woff2` at the repository root as `polish`, so overrides match visual
+assets by extension anywhere.
+
+**Evidence tags for the whack/unbreak/tune tie-break:** fixes = issue reference, guard, error
+handling, boundary change, regression test, repair keywords; capability = new file in a source
+directory, route, new symbols, CLI, migration, env var, new dependency; speed = every tune rule
+except "behaviour-neutral". Branch names and the "small diff" rows are too weak to count as evidence.
+
+**Still missing from the excerpts** (reconstructed from the roadmap in the sections below as each
+phase is built): aggregation text and the worked example (reproduced numerically from the roadmap's
+shares, see `tests/test_decision.py`), messages, validator, split flow, prompts, profile.

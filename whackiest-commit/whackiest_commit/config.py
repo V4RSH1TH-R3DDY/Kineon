@@ -83,6 +83,26 @@ ROLE_CATEGORY = {
 }
 
 
+# Points per named signal (docs/design.md). Keys are "<category>.<signal>".
+DEFAULT_SIGNAL_POINTS: Dict[str, int] = {
+    # whack
+    "whack.new_file_dir": 5, "whack.route": 4, "whack.symbol": 3, "whack.symbol_cap": 6,
+    "whack.cli": 4, "whack.migration": 5, "whack.env_config": 2, "whack.additions_ratio": 3,
+    "whack.new_dependency": 2, "whack.text_hint": 2, "whack.new_file": 4,
+    # unbreak
+    "unbreak.branch": 3, "unbreak.issue_ref": 4, "unbreak.small_diff": 3, "unbreak.guard": 3,
+    "unbreak.try_except": 3, "unbreak.boundary": 3, "unbreak.near_identical": 3,
+    "unbreak.regression_test": 2, "unbreak.small_edit": 2,
+    # tune
+    "tune.cache": 4, "tune.db": 5, "tune.batching": 3, "tune.async": 3, "tune.loop_lookup": 4,
+    "tune.perf_text": 3, "tune.bundle": 3, "tune.neutral": 2, "tune.index_migration": 5,
+    # others
+    "blueprint.refactor_shape": 4, "blueprint.rename_edit": 4, "blueprint.deleted": 4,
+    "scribble.comment_only": 5, "experiment.branch": 3,
+    "brainwave.ml_dependency": 5,
+}
+
+
 def _list(*items: str):
     return field(default_factory=lambda: list(items))
 
@@ -100,25 +120,25 @@ class Config:
     locked_weight: float = 2.0  # weight of lockfiles/generated files (H4)
     rename_similarity_min: int = 90  # percent; H5
 
-    # --- scoring (Phase 3) ---
+    # --- scoring (Phase 3, docs/design.md Step 4) ---
     score_min: int = 5  # winner needs at least this many points...
     score_lead: int = 2  # ...and this lead over the runner-up
     points_path_strong: int = 10
     points_path_medium: int = 5
     points_keyword: int = 2  # per distinct keyword hit, added lines only
     points_keyword_cap: int = 6  # max per category
-    refactor_balance: float = 0.30  # adds vs deletes within this fraction => refactor shape
-    points_refactor: int = 4
-    points_structural: int = 4  # strong structural signal (new symbols, refactor shape, ...)
-    points_structural_weak: int = 2  # weak structural signal (small in-place edit, ...)
-    points_comment_only: int = 8  # the change touches comments and docstrings only
-    points_branch_hint: int = 3  # `fix/...`, `feature/...` branch names; alone never enough
-    refactor_min_lines: int = 6  # refactor shape needs at least this many adds and deletes
-    small_diff_max_lines: int = 10  # "small diff" signals apply up to this many changed lines
-    comment_only_ratio: float = 0.8  # share of changed lines that must be comments
-    new_symbol_removal_ratio: float = 0.3  # "adds new symbols" allows removing at most this share
     points_role_hint: int = 4  # project-profile role hint (Phase 9)
+    refactor_balance: float = 0.30  # adds vs deletes within this fraction => refactor shape
+    refactor_min_lines: int = 6  # ...but only when both sides have at least this many lines
+    unbreak_small_diff_lines: int = 30  # "small diff" for unbreak (+3)
+    unbreak_small_edit_lines: int = 10  # structural "under 10 lines, file existed" (+2)
+    additions_ratio: float = 3.0  # additions outnumber deletions this many to 1 (whack)
+    additions_ratio_min_lines: int = 5  # ...with at least this many added lines
+    near_identical_ratio: float = 0.75  # similarity for "replaced by near-identical lines"
+    comment_only_ratio: float = 1.0  # share of changed lines that must be comments
     disambiguation_margin: int = 2  # whack/unbreak/tune closer than this => disambiguate
+    # Points of the named design signals; override single entries in .whackiest.yaml.
+    signal_points: Dict[str, int] = field(default_factory=lambda: dict(DEFAULT_SIGNAL_POINTS))
     tie_break_order: List[str] = _list(
         "unbreak", "whack", "brainwave", "tune", "blueprint",
         "polish", "checkpoint", "experiment", "scribble",
@@ -161,7 +181,7 @@ _CHOICES = {
 }
 _RANGES = {  # inclusive (low, high)
     "comment_only_ratio": (0.0, 1.0),
-    "new_symbol_removal_ratio": (0.0, 1.0),
+    "near_identical_ratio": (0.0, 1.0),
     "share_dominant": (0.0, 1.0),
     "share_mixed": (0.0, 1.0),
     "refactor_balance": (0.0, 1.0),
@@ -209,6 +229,16 @@ def config_from_dict(data: Dict[str, Any]) -> Config:
             hint = difflib.get_close_matches(name, known, n=1)
             extra = f" (did you mean '{hint[0]}'?)" if hint else ""
             raise ConfigError(f"{CONFIG_FILENAME}: unknown setting '{name}'{extra}")
+        if name == "signal_points":
+            if not isinstance(value, dict) or not all(
+                isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) for k, v in value.items()
+            ):
+                raise ConfigError(f"{CONFIG_FILENAME}: 'signal_points' must map signal name to an integer")
+            bad = set(value) - set(DEFAULT_SIGNAL_POINTS)
+            if bad:
+                raise ConfigError(f"{CONFIG_FILENAME}: unknown signal(s) {sorted(bad)}")
+            cfg.signal_points.update(value)
+            continue
         if name == "prefixes":
             if not isinstance(value, dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in value.items()

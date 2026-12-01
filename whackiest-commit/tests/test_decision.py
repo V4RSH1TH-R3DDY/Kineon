@@ -227,7 +227,7 @@ def test_uncertain_file_goes_to_the_group_of_its_best_guess():
     from whackiest_commit.scoring import score
 
     body = "".join(f"x{i} = {i}\n" for i in range(8))
-    old = "".join(f"y{i} = {i}\n" for i in range(8))
+    old = "".join(f"if flag_{i}: return {i * 31}\n" for i in range(8))
     uncertain = StagedChange(path="ui/mod.swift", status="M", lines_added=8, lines_removed=8,
                              added_text=body.strip(), removed_text=old.strip())
     s = score(uncertain)

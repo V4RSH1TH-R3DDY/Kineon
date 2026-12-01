@@ -179,10 +179,11 @@ def analyze(
     cfg: Optional[Config] = None,
     branch: Optional[str] = None,
     roles: Optional[Dict[str, str]] = None,
+    module_known=None,
 ) -> Decision:
     """The whole rule-based pipeline: overrides, scoring, aggregation."""
     cfg = cfg or Config()
     overrides = OverrideContext.build(changes, cfg)
-    scoring = ScoringContext(cfg=cfg, branch=branch, roles=roles or {})
+    scoring = ScoringContext(cfg=cfg, branch=branch, roles=roles or {}, staged=list(changes), module_known=module_known)
     verdicts = [classify_file(c, overrides, scoring) for c in changes]
     return decide(changes, verdicts, cfg, overrides.secret_paths)
