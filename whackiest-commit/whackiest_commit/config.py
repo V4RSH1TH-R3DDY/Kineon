@@ -125,6 +125,7 @@ class Config:
     )
 
     # --- aggregation and decision (Phase 4) ---
+    weight_formula: str = "log2"  # log2: 1 + log2(1 + lines); sqrt: 1 + sqrt(lines)
     share_dominant: float = 0.70  # top share at least this => DOMINANT
     share_mixed: float = 0.15  # two categories at least this => MIXED
     noise_max_lines: int = 5  # a sub-share_mixed category this small is noise
@@ -156,6 +157,7 @@ class Config:
 _CHOICES = {
     "frontend_new_files_as": ("polish", "whack"),
     "after_split": ("stay", "return"),
+    "weight_formula": ("log2", "sqrt"),
 }
 _RANGES = {  # inclusive (low, high)
     "comment_only_ratio": (0.0, 1.0),
