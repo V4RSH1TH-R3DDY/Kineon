@@ -465,6 +465,10 @@ fun GuardianLiveCard(model: AppModel) {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                 }, Modifier.fillMaxWidth()) { Text("Open in Maps") }
             }
+            model.guardianProfile?.patientPhone?.takeIf { it.isNotBlank() }?.let { phone ->
+                Button({ runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$phone".toUri())) } },
+                    Modifier.fillMaxWidth()) { Text("Call $name") }
+            }
             val number = GuardianText.emergencyNumber(LocalConfiguration.current.locales[0].country)
             OutlinedButton({ runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri())) } },
                 Modifier.fillMaxWidth()) { Text("Call emergency services ($number)") }

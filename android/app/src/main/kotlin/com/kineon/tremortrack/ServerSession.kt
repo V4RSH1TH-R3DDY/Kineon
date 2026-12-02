@@ -27,6 +27,7 @@ import com.kineon.tremorkit.DailySummary
 import com.kineon.tremorkit.DoctorInvite
 import com.kineon.tremorkit.DoctorInviteRequest
 import com.kineon.tremorkit.DoctorShare
+import com.kineon.tremorkit.Emergency
 import com.kineon.tremorkit.GuardianEvent
 import com.kineon.tremorkit.GuardianLive
 import com.kineon.tremorkit.GuardianText
@@ -60,6 +61,8 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
     var live by mutableStateOf<GuardianLive?>(null); private set
     var liveUpdatedAt by mutableStateOf<java.time.Instant?>(null); private set
     var liveUnreachable by mutableStateOf(false); private set
+    /** Past emergencies for the History tab, newest first (GET /v2/patients/{pid}/emergencies). */
+    var emergencyHistory by mutableStateOf<List<Emergency>>(emptyList()); private set
     private var watch: GuardianWatch = prefs.getString("guardianWatch", null)
         ?.let { runCatching { Json.decodeFromString(GuardianWatch.serializer(), it) }.getOrNull() } ?: GuardianWatch()
     var error by mutableStateOf<String?>(null)
@@ -118,12 +121,13 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         daily = null
         live = null
         liveUpdatedAt = null
+        emergencyHistory = emptyList()
         clearLiveReading()
         prefs.edit().remove("serverToken").apply()
     }
 
     fun choosePatient(id: String?) {
-        if (patientId != id) { clearLiveReading(); live = null; liveUpdatedAt = null }
+        if (patientId != id) { clearLiveReading(); live = null; liveUpdatedAt = null; emergencyHistory = emptyList() }
         patientId = id
         prefs.edit().putString("guardianPatient", id).apply()
     }
@@ -266,6 +270,12 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         } catch (e: IOException) {
             if (e is ApiException.Http && e.status == 401) signOutLocally() else liveUnreachable = true
         }
+    }
+
+    suspend fun loadEmergencies() {
+        val t = token ?: return
+        val pid = patientId ?: return
+        attempt { client().emergencies(t, pid) }?.let { if (token == t && patientId == pid) emergencyHistory = it }
     }
 
     /** The guardian checked on the patient: "confirmed" (it was tremor) or "false_alarm". */

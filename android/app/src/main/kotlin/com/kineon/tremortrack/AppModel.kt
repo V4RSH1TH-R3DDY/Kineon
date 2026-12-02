@@ -626,7 +626,13 @@ data class Account(
 
 /** The person a guardian looks after. Kept on this phone only. */
 @Serializable
-data class GuardianProfile(val patientName: String, val relationship: String = "", val patientCode: String? = null)
+data class GuardianProfile(
+    val patientName: String,
+    val relationship: String = "",
+    val patientCode: String? = null,
+    /** The patient's phone number, for the Call button. Kept on this phone only. */
+    val patientPhone: String = "",
+)
 
 /** Sign-in field checks. Twin of `Validate` in LoginView.swift. */
 object Validate {

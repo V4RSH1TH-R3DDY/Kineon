@@ -1,6 +1,6 @@
 // The guardian's app: sign-in (shared LoginScreen) is handled by the shell; this is setup, then home.
-// After the server sign-in and the patient's invite code, home shows the patient's watch live (GuardianLiveCard):
-// readings from the patient's iPhone reach this phone through the Kineon server on the laptop.
+// Home has three tabs, like the iPhone's Kineon Guardian: Now (the patient's watch live, alerts, setup), History
+// and Info (GuardianTabs.kt). Readings from the patient's iPhone reach this phone through the Kineon server.
 package com.kineon.tremortrack.ui.guardian
 
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.History
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedButton
@@ -107,53 +115,62 @@ private fun LogOutDialog(dismiss: () -> Unit, confirm: () -> Unit) {
 
 @Composable
 private fun GuardianHome(model: AppModel) {
-    val account = model.guardianAccount
-    val profile = model.guardianProfile
-    val linked = model.linkedPatient()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var logOut by remember { mutableStateOf(false) }
-    Washed(Kc.Indigo) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(account?.firstName?.let { "Hello, $it" } ?: "Hello", style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 56.dp))
-            KCard {
-                CardHeader("Looking after", Icons.Filled.Person, Kc.Indigo)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Filled.Person, Kc.Indigo, 44.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(linked?.name ?: profile?.patientName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        if (!profile?.relationship.isNullOrEmpty()) Text(profile!!.relationship, color = secondaryText)
-                    }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Sensors, null) }, label = { Text("Now") })
+                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.History, null) }, label = { Text("History") })
+                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Info, null) }, label = { Text("Info") })
+            }
+        },
+    ) { inner ->
+        Washed(Kc.Indigo) {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp).padding(bottom = inner.calculateBottomPadding() + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(when (tab) { 1 -> "History"; 2 -> "Info"; else -> model.guardianAccount?.firstName?.let { "Hello, $it" } ?: "Hello" },
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, top = 56.dp))
+                when (tab) {
+                    1 -> GuardianHistoryTab(model)
+                    2 -> GuardianInfoTab(model) { logOut = true }
+                    else -> GuardianNowTab(model)
                 }
             }
-            GuardianServerCard(model)
-            GuardianLiveCard(model)
-            GuardianLivePhoneReadingCard(model)
-            if (model.serverSession.liveReadingAccess != true) {
-                GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")
-            }
-            GuardianAlertsCard(model)
-            DailySummaryCards(model, com.kineon.tremorkit.AccountRole.GUARDIAN)
-            if (linked == null) AddPatientCard(model) else ReadingsCard(model, linked)
-            KCard {
-                CardHeader("Account", Icons.Filled.Shield, Kc.Indigo)
-                Text(account?.name.orEmpty(), fontWeight = FontWeight.Medium)
-                Text(account?.contact.orEmpty(), color = secondaryText)
-                TextButton({ model.switchRole("patient") }) {
-                    Icon(Icons.Filled.Person, null); Spacer(Modifier.width(8.dp))
-                    Text(if (model.account != null) "Switch to Patient" else "Sign in as a Patient")
-                }
-            }
-            Button({ logOut = true }, Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.error)) { Text("Log Out") }
-            Disclaimer()
         }
     }
     if (logOut) LogOutDialog({ logOut = false }) { model.signOutGuardian() }
+}
+
+/** The patient's watch live, tremor alerts, and the setup steps (server, sign-in, invite code) until they are done. */
+@Composable
+private fun GuardianNowTab(model: AppModel) {
+    val profile = model.guardianProfile
+    val linked = model.linkedPatient()
+    KCard {
+        CardHeader("Looking after", Icons.Filled.Person, Kc.Indigo)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Filled.Person, Kc.Indigo, 44.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(linked?.name ?: profile?.patientName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                if (!profile?.relationship.isNullOrEmpty()) Text(profile!!.relationship, color = secondaryText)
+            }
+        }
+    }
+    if (!model.serverSession.signedIn) GuardianServerCard(model)
+    GuardianLiveCard(model)
+    GuardianLivePhoneReadingCard(model)
+    if (model.serverSession.liveReadingAccess != true) {
+        GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")
+    }
+    GuardianAlertsCard(model)
+    if (linked == null) AddPatientCard(model) else ReadingsCard(model, linked)
+    Disclaimer()
 }
 
 /** Adds a patient made on this phone by their six-digit code, shown in the patient's Account tab. */
@@ -196,17 +213,23 @@ private fun ReadingsCard(model: AppModel, linked: AppModel.PatientRef) {
 /** The Kineon server on the laptop: the patient's iPhone uploads to it and this phone reads from it. */
 @Composable
 private fun GuardianServerCard(model: AppModel) {
+    KCard {
+        CardHeader("Kineon server", Icons.Filled.Dns, Kc.Indigo)
+        GuardianServerFields(model)
+    }
+}
+
+/** The server address and a connection check; also on the Info tab. */
+@Composable
+internal fun GuardianServerFields(model: AppModel) {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<AppModel.ConnectionCheck?>(null) }
-    KCard {
-        CardHeader("Kineon server", Icons.Filled.Dns, Kc.Indigo)
-        Text("The same address the patient's iPhone uses, e.g. http://192.168.1.10:8000.", color = secondaryText)
-        OutlinedTextField(model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
-            label = { Text("Server") }, placeholder = { Text("http://<laptop-lan-ip>:8000") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        OutlinedButton({ scope.launch { checking = true; check = model.testConnection(); checking = false } },
-            enabled = !checking && model.server != null) { Text(if (checking) "Checking…" else "Test connection") }
-        check?.let { Text(it.message, color = if (it.ok) Kc.Green else Kc.Red, style = MaterialTheme.typography.bodySmall) }
-    }
+    Text("The same address the patient's iPhone uses, e.g. http://192.168.1.10:8000.", color = secondaryText)
+    OutlinedTextField(model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
+        label = { Text("Server") }, placeholder = { Text("http://<laptop-lan-ip>:8000") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+    OutlinedButton({ scope.launch { checking = true; check = model.testConnection(); checking = false } },
+        enabled = !checking && model.server != null) { Text(if (checking) "Checking…" else "Test connection") }
+    check?.let { Text(it.message, color = if (it.ok) Kc.Green else Kc.Red, style = MaterialTheme.typography.bodySmall) }
 }
